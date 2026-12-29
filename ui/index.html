@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Microservice Greetings</title>
+    <style>
+        body {
+            font: 1rem/1.5 system-ui, sans-serif;
+            max-width: 36rem;
+            margin: 3rem auto;
+            padding: 0 1rem;
+        }
+        section {
+            border: 1px solid #999;
+            border-radius: 0.5rem;
+            margin-block: 1rem;
+            padding: 1rem;
+        }
+        h2 { margin-top: 0; }
+        label, input { display: block; margin-bottom: 0.5rem; }
+        input, button { font: inherit; }
+        input { box-sizing: border-box; width: 100%; }
+    </style>
+</head>
+<body>
+    <main>
+        <h1>Microservice Greetings</h1>
+        <section>
+            <h2>Spring event</h2>
+            <p>Fetch a backend greeting and publish it as a local event in the event client.</p>
+            <button id="spring-event" type="button">Trigger Spring event</button>
+            <p id="event-status" role="status"></p>
+        </section>
+        <section>
+            <h2>Kafka message</h2>
+            <p>Send a message to the backend through the Kafka greetings topic.</p>
+            <form id="kafka-form">
+                <label for="message">Message</label>
+                <input id="message" value="Hello from Kafka" required>
+                <button id="kafka-send" type="submit">Send to Kafka</button>
+            </form>
+            <p id="kafka-status" role="status"></p>
+        </section>
+    </main>
+    <script>
+        const eventButton = document.querySelector("#spring-event");
+        const eventStatus = document.querySelector("#event-status");
+        const kafkaForm = document.querySelector("#kafka-form");
+        const messageInput = document.querySelector("#message");
+        const kafkaButton = document.querySelector("#kafka-send");
+        const kafkaStatus = document.querySelector("#kafka-status");
+
+        async function submit(button, status, action) {
+            button.disabled = true;
+            status.textContent = "Sending...";
+            try {
+                status.textContent = await action();
+            } catch (error) {
+                status.textContent = `Request failed: ${error.message}`;
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        eventButton.addEventListener("click", () => {
+            submit(eventButton, eventStatus, async () => {
+                const response = await fetch("/greetings", { method: "POST" });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                return `Spring event triggered: ${await response.text()}`;
+            });
+        });
+
+        kafkaForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            const message = messageInput.value.trim();
+            if (!message) {
+                kafkaStatus.textContent = "Enter a message to send.";
+                return;
+            }
+            submit(kafkaButton, kafkaStatus, async () => {
+                const response = await fetch("/kafka/greetings", {
+                    method: "POST",
+                    headers: { "Content-Type": "text/plain" },
+                    body: message
+                });
+                if (response.status !== 202) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                return "Message sent to Kafka.";
+            });
+        });
+    </script>
+</body>
+</html>
